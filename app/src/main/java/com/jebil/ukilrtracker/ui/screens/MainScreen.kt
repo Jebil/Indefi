@@ -434,10 +434,16 @@ fun MainScreen(
                     ) {
                         val uriHandler = LocalUriHandler.current
                         OutlinedButton(
-                            onClick = { uriHandler.openUri("https://gist.githubusercontent.com/Jebil/9dbed9bfc8f58ddbcd9a0c6f974b1d7c/raw/9bdb47cf9cb0ffb0f9a219e25cc8979389cf8fd1/policy.txt") },
+                            onClick = { uriHandler.openUri("https://jebil.github.io/Indefi/privacy-policy.html") },
                             modifier = Modifier.weight(1f)
                         ) {
                             Text("Privacy Policy")
+                        }
+                        OutlinedButton(
+                            onClick = { uriHandler.openUri(com.jebil.ukilrtracker.ui.components.UKVI_CONTINUOUS_RESIDENCE_URL) },
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Text("GOV.UK Rules")
                         }
                     }
 

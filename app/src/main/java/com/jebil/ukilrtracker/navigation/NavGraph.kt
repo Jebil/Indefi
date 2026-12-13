@@ -128,7 +128,6 @@ fun AppNavGraph(
             val profileId = backStackEntry.arguments?.getLong("profileId") ?: return@composable
             ProfileDetailScreen(
                 viewModel = tripViewModel,
-                profileViewModel = profileViewModel,
                 profileId = profileId,
                 onBack = { navController.popBackStack() },
                 onAddTripClick = { id ->

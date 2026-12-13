@@ -5,7 +5,6 @@
     <string name="export">Export</string>
     <string name="export_as_csv">Export as CSV</string>
     <string name="export_as_pdf">Export as PDF</string>
-    <string name="pro_badge">(Pro)</string>
     <string name="scan_page">Scan Page</string>
     <string name="manual_entry">Manual Entry</string>
     <string name="add_trip_options">Add Trip Options</string>

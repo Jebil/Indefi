@@ -9,8 +9,6 @@ import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
 import com.jebil.ukilrtracker.util.PreferencesManager
-import kotlinx.coroutines.flow.MutableStateFlow
-import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.launch
 import com.jebil.ukilrtracker.util.BackupManager
 import android.net.Uri
@@ -22,9 +20,6 @@ class ProfileViewModel(
     private val preferencesManager: PreferencesManager,
     private val onDataChanged: suspend () -> Unit = {}
 ) : ViewModel() {
-
-    private val _isPro = MutableStateFlow(true)
-    val isPro: StateFlow<Boolean> = _isPro.asStateFlow()
 
     val allProfiles: StateFlow<List<Profile>> = profileRepository.getAllProfiles()
         .stateIn(

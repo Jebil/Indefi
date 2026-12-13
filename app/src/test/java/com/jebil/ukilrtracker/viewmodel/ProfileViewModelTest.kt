@@ -39,11 +39,6 @@ class ProfileViewModelTest {
     }
 
     @Test
-    fun `isPro is true by default`() {
-        assertTrue(viewModel.isPro.value)
-    }
-
-    @Test
     fun `addProfile calls repository insertProfile`() = runTest {
         val arrivalDate = LocalDate.of(2022, 1, 1)
         coEvery { profileDao.insertProfile(any()) } returns 1L

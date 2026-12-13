@@ -25,7 +25,7 @@ data class AbsenceUiModel(
 
 fun formatCountdownHuman(days: Long): String {
     return when {
-        days <= 0L -> "Eligible"
+        days <= 0L -> "Target Reached"
         days >= 365L -> {
             val years = days / 365L
             val months = ((days % 365L) / 30L).coerceAtMost(11L)

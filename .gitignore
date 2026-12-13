@@ -12,6 +12,7 @@ local.properties
 app/release/
 .agent/
 .artifacts/
+.scratch/
 input_images/
 *.jks
 *.keystore

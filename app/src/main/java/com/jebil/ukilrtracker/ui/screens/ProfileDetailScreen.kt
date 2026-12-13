@@ -54,6 +54,7 @@ import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -64,13 +65,13 @@ import com.jebil.ukilrtracker.R
 import com.jebil.ukilrtracker.data.entity.Absence
 import com.jebil.ukilrtracker.data.entity.toTrip
 import com.jebil.ukilrtracker.domain.ComplianceStatus
+import com.jebil.ukilrtracker.ui.components.UKVI_CONTINUOUS_RESIDENCE_URL
 import com.jebil.ukilrtracker.ui.components.ZoomableImageDialog
 import com.jebil.ukilrtracker.ui.models.AbsenceUiModel
 import com.jebil.ukilrtracker.ui.models.formatCountdownHuman
 import com.jebil.ukilrtracker.ui.models.toUiModel
 import com.jebil.ukilrtracker.ui.theme.statusColors
 import com.jebil.ukilrtracker.util.ExportUtils
-import com.jebil.ukilrtracker.viewmodel.ProfileViewModel
 import com.jebil.ukilrtracker.viewmodel.TripViewModel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -92,7 +93,6 @@ private enum class AbsenceFilter(val label: String) {
 @Composable
 fun ProfileDetailScreen(
     viewModel: TripViewModel,
-    profileViewModel: ProfileViewModel,
     profileId: Long,
     onBack: () -> Unit,
     onAddTripClick: (Long) -> Unit,
@@ -105,7 +105,6 @@ fun ProfileDetailScreen(
     val compliance by viewModel.complianceStatus.collectAsState()
     val allEvidence by viewModel.evidence.collectAsState()
     val rescanProgress by viewModel.rescanProgress.collectAsState()
-    val isPro by profileViewModel.isPro.collectAsState()
 
     val context = LocalContext.current
     val isDebuggable = remember(context) {
@@ -160,7 +159,6 @@ fun ProfileDetailScreen(
         topBar = {
             ProfileDetailTopBar(
                 profileName = profile?.name,
-                isPro = isPro,
                 onBack = onBack,
                 onEditProfileClick = { onEditProfileClick(profileId) },
                 onExportCsv = {
@@ -833,7 +831,6 @@ fun ProfileDetailScreen(
 @Composable
 fun ProfileDetailTopBar(
     profileName: String?,
-    isPro: Boolean,
     hasSavedStamps: Boolean = false,
     isRescanning: Boolean = false,
     onBack: () -> Unit,
@@ -888,23 +885,13 @@ fun ProfileDetailTopBar(
                         leadingIcon = { Icon(Icons.Default.Description, contentDescription = null) }
                     )
                     DropdownMenuItem(
-                        text = {
-                            Text(
-                                stringResource(R.string.export_as_pdf) + if (isPro) "" else " ${stringResource(R.string.pro_badge)}"
-                            )
-                        },
+                        text = { Text(stringResource(R.string.export_as_pdf)) },
                         onClick = {
                             haptic.performHapticFeedback(HapticFeedbackType.LongPress)
                             showExportMenu = false
-                            if (isPro) onExportPdf()
+                            onExportPdf()
                         },
-                        leadingIcon = {
-                            Icon(
-                                Icons.Default.Description,
-                                contentDescription = null,
-                                tint = if (isPro) LocalContentColor.current else MaterialTheme.colorScheme.primary
-                            )
-                        }
+                        leadingIcon = { Icon(Icons.Default.Description, contentDescription = null) }
                     )
                     HorizontalDivider()
                     DropdownMenuItem(
@@ -1523,6 +1510,7 @@ private fun QuickStatCell(
 
 @Composable
 private fun UkviRulesGuideDialog(onDismiss: () -> Unit) {
+    val uriHandler = LocalUriHandler.current
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Default.Info, contentDescription = null, tint = MaterialTheme.colorScheme.primary) },
@@ -1534,7 +1522,7 @@ private fun UkviRulesGuideDialog(onDismiss: () -> Unit) {
             ) {
                 UkviRuleBullet(
                     title = "180-Day Rolling 12-Month Limit",
-                    description = "You must not be outside the UK for more than 180 whole days in any rolling 12-month period during your qualifying residence period."
+                    description = "Under general Appendix Continuous Residence rules, you must not be outside the UK for more than 180 whole days in any rolling 12-month period during your qualifying residence period."
                 )
                 UkviRuleBullet(
                     title = "Departure & Return Days Excluded",
@@ -1542,12 +1530,24 @@ private fun UkviRulesGuideDialog(onDismiss: () -> Unit) {
                 )
                 UkviRuleBullet(
                     title = "28-Day Early Application Window",
-                    description = "You can usually apply for ILR up to 28 days before completing your qualifying 3-year or 5-year continuous residence period."
+                    description = "You can usually apply up to 28 days before completing your qualifying 3-year or 5-year continuous residence period."
                 )
                 UkviRuleBullet(
                     title = "Continuous Residence Reset",
-                    description = "Exceeding 180 days in a rolling 12-month window breaks continuous residence and restarts the qualifying clock from your next UK return."
+                    description = "Exceeding 180 days in a rolling 12-month window generally breaks continuous residence and restarts the qualifying clock from your next UK return."
                 )
+                HorizontalDivider()
+                Text(
+                    text = "Source: UK Government — Immigration Rules Appendix Continuous Residence. Indefi is an independent tracking aid and is not affiliated with UKVI or the UK Home Office.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(
+                    onClick = { uriHandler.openUri(UKVI_CONTINUOUS_RESIDENCE_URL) },
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text("Open Official GOV.UK Guidance")
+                }
             }
         },
         confirmButton = {

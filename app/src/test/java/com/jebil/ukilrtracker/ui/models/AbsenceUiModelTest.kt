@@ -43,8 +43,8 @@ class AbsenceUiModelTest {
 
     @Test
     fun `formatCountdownHuman formats days, months, years, and zero cleanly`() {
-        assertEquals("Eligible", formatCountdownHuman(0L))
-        assertEquals("Eligible", formatCountdownHuman(-5L))
+        assertEquals("Target Reached", formatCountdownHuman(0L))
+        assertEquals("Target Reached", formatCountdownHuman(-5L))
         assertEquals("45d", formatCountdownHuman(45L))
         assertEquals("2m", formatCountdownHuman(60L))
         assertEquals("2m 15d", formatCountdownHuman(75L))

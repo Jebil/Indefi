@@ -1,0 +1,131 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Indefi — Privacy Policy</title>
+  <style>
+    :root {
+      --bg: #f8fafc;
+      --card: #ffffff;
+      --text: #0f172a;
+      --muted: #475569;
+      --accent: #1e3a8a;
+      --border: #e2e8f0;
+    }
+    @media (prefers-color-scheme: dark) {
+      :root {
+        --bg: #0b1120;
+        --card: #111827;
+        --text: #f1f5f9;
+        --muted: #94a3b8;
+        --accent: #93c5fd;
+        --border: #1e293b;
+      }
+    }
+    body {
+      margin: 0;
+      padding: 24px 16px 48px;
+      font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.65;
+    }
+    main {
+      max-width: 760px;
+      margin: 0 auto;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 32px 28px;
+    }
+    h1 { margin-top: 0; font-size: 1.85rem; }
+    h2 { margin-top: 1.75rem; font-size: 1.2rem; color: var(--accent); }
+    p, li { color: var(--text); }
+    .meta { color: var(--muted); font-size: 0.92rem; margin-bottom: 1.5rem; }
+    a { color: var(--accent); }
+    .callout {
+      border-left: 4px solid var(--accent);
+      background: var(--bg);
+      padding: 12px 16px;
+      border-radius: 8px;
+      margin: 16px 0;
+      font-size: 0.95rem;
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Privacy Policy — Indefi</h1>
+    <p class="meta"><strong>Effective Date:</strong> 13 December 2026 &middot; <strong>Package:</strong> <code>com.jebil.ukilrtracker</code></p>
+
+    <div class="callout">
+      <strong>Summary:</strong> Indefi is an offline-first personal travel logbook. All profiles, travel dates, passport details, and cropped passport stamp photos stay exclusively on your device. Indefi does not operate user accounts, cloud storage, or ad networks.
+    </div>
+
+    <h2>1. Independent App Disclaimer</h2>
+    <p>
+      Indefi is an independent personal day-counting and travel-logging tool. It is <strong>not</strong> affiliated with,
+      endorsed by, or an official service of the UK Home Office or UK Visas and Immigration (UKVI), and does not provide
+      immigration or legal advice. For official rules, consult
+      <a href="https://www.gov.uk/guidance/immigration-rules/immigration-rules-appendix-continuous-residence" rel="noopener noreferrer">
+        GOV.UK — Immigration Rules Appendix Continuous Residence
+      </a>.
+    </p>
+
+    <h2>2. Data Stored Locally on Your Device</h2>
+    <p>Any information you enter or scan in Indefi is stored solely in the app's private internal storage on your Android device:</p>
+    <ul>
+      <li>Profile details you choose to add (name, UK arrival date, visa route, optional passport number, nationality, and date of birth).</li>
+      <li>International travel records and absence dates.</li>
+      <li>Cropped passport stamp photos captured via the camera or imported from your photo library so you can review or re-scan them later.</li>
+    </ul>
+    <p>
+      Indefi disables Android cloud auto-backup (<code>android:allowBackup="false"</code>) and does not request the
+      <code>INTERNET</code> permission, so your personal data is never transmitted to our servers.
+    </p>
+
+    <h2>3. Permissions Used</h2>
+    <ul>
+      <li><strong>Camera (<code>CAMERA</code>):</strong> Used only when you explicitly open the passport stamp scanner to photograph travel stamps.</li>
+      <li><strong>Notifications (<code>POST_NOTIFICATIONS</code>):</strong> Optional; used only for local on-device reminders about your rolling 12-month absence totals.</li>
+      <li><strong>Photo Picker / Gallery Import:</strong> Uses Android's system picker so you grant one-time access only to the specific image(s) you choose.</li>
+    </ul>
+
+    <h2>4. On-Device Machine Learning &amp; Third-Party SDKs</h2>
+    <p>
+      Indefi uses <strong>Google ML Kit Text Recognition</strong> and, on supported devices, <strong>Google ML Kit GenAI Prompt API (Gemini Nano via Android AICore)</strong>
+      to read dates and port names from passport stamps directly on your device. Your passport images and extracted text are processed locally and are not uploaded by Indefi.
+    </p>
+    <p>
+      Per Google's ML Kit documentation, the ML Kit SDK may collect limited, non-personal diagnostic telemetry (such as API latency, error codes, and device model) to maintain SDK reliability. No user photos, passport details, or travel records are included in ML Kit diagnostics.
+    </p>
+
+    <h2>5. User-Initiated Exports &amp; Backups</h2>
+    <p>
+      You may export CSV/PDF absence reports or database backups using Android's system share sheet or file picker. Once exported outside Indefi's private storage, you are responsible for securing those files in whichever destination app or storage location you select.
+    </p>
+
+    <h2>6. Data Retention &amp; Deletion</h2>
+    <p>
+      You have complete control over your data at all times:
+    </p>
+    <ul>
+      <li>Deleting an individual trip or stamp permanently deletes the database record and its associated local stamp photo.</li>
+      <li>Deleting a profile removes all associated trips and evidence for that profile.</li>
+      <li>Uninstalling Indefi or clearing app storage in Android Settings permanently removes all local data stored by the app.</li>
+    </ul>
+
+    <h2>7. Children's Privacy</h2>
+    <p>
+      Indefi is intended for adults (18+) managing UK visa and continuous residence records and does not knowingly collect personal information from children.
+    </p>
+
+    <h2>8. Contact</h2>
+    <p>
+      If you have questions about this Privacy Policy or want to report a privacy or security issue, please open an issue or contact the developer via the project repository:
+      <a href="https://github.com/Jebil/Indefi" rel="noopener noreferrer">https://github.com/Jebil/Indefi</a>.
+    </p>
+  </main>
+</body>
+</html>
