@@ -1,68 +1,53 @@
-# Indefi (Travel Tracker for ILR)
+# Indefi — Architecture & Technical Documentation
 
-## Overview
-**Indefi** (Internal package: `com.jebil.ukilrtracker`) is a specialized Android application designed to help individuals track their travel history for immigration purposes, specifically for the UK Indefinite Leave to Remain (ILR) application. It allows users to manage multiple profiles, log trips, and automatically extract trip data from passport stamps using AI-powered OCR.
+## 1. Data Model (Room v14)
 
-## Core Features
-- **Profile Management**: Support for multiple individual profiles, each with its own arrival date, nationality, and visa type.
-- **Trip Logging**: Detailed logging of international trips, including start and end dates, origins, destinations, and purpose.
-- **Enhanced AI-Powered Scanner**: Integrated camera and AI (ML Kit + GenAI) to scan passport stamps. 
-    - **Intelligent OCR**: Heuristic-based parsing of dates and locations with error correction for common OCR mistakes.
-    - **On-Device GenAI**: Uses Google Gemini to refine OCR results, expand airport codes, and determine trip direction based on stamp context (e.g., stamp shapes and specific legal phrases).
-- **ILR Eligibility Calculation**: Precise tracking of days spent outside the UK to ensure compliance with ILR requirements (180 days in any rolling 12-month period).
-- **Data Export & Backup**: Functionality to backup data and export travel history for official applications.
-- **Compliance Simulation**: Real-time impact analysis of new trips on ILR eligibility before saving.
+Indefi separates raw scanned/manual travel evidence from reconciled trip absences:
 
-## Technology Stack
-- **Language**: Kotlin
-- **UI Framework**: Jetpack Compose (Modern, declarative UI)
-- **Architecture**: MVVM with Repository and Service patterns.
-- **Database**: Room (SQLite-based persistent local storage)
-- **Navigation**: Jetpack Compose Navigation
-- **AI/ML**: 
-    - Google ML Kit Text Recognition (for raw OCR)
-    - Google GenAI (Gemini on-device) for refining and parsing OCR data.
-- **Camera**: CameraX for document scanning.
-- **Asynchronous Processing**: Kotlin Coroutines and StateFlow.
+- **`Profile`** (`profiles`): Individual visa holder metadata (`name`, `dateOfArrival`, `passportNumber`, `nationality`, `dateOfBirth`, `visaType`).
+- **`TripEvidence`** (`trip_evidence`): Atomic evidence records (`date`, `location`, `type` = `ARRIVAL`/`DEPARTURE`/`UNKNOWN`, `source` = `SCAN`/`MANUAL`/`RECOVERED`, optional `imagePath` in internal `files/stamps/`, optional `purpose`).
+- **`Absence`** (`absences`): Reconciled UK absence intervals computed deterministically from `TripEvidence` (`departureDate`, `departurePort`, `overseasDest`, `returnDate`, `returnPort`, `overseasOrigin`, `intermediateStops`, `evidenceIds`, `isOngoing`, `isPartial`, `purpose`).
+- **`Trip`** (domain model): Export/calculation projection mapped via `Absence.toTrip()` exposing `origin`, `destination`, `returnPort`, `purpose`, and `ukviAbsentDays`.
 
-## Project Structure
-- `com.jebil.ukilrtracker`
-    - `data/`:
-        - `entity/`: Data models for `Profile`, `Trip`, and `VisaType` (enum).
-        - `dao/`: Room Data Access Objects for database operations.
-        - `repository/`: Repository layer for abstracting data sources (`ProfileRepository`, `TripRepository`).
-        - `AppDatabase.kt`: Room database configuration.
-        - `Converters.kt`: Type converters for `LocalDate` and other non-standard types.
-    - `domain/`:
-        - `EligibilityService.kt`: Core business logic for ILR compliance and rolling window calculations.
-    - `ui/`:
-        - `screens/`: Individual screen composables (Main, Profile Detail, Add Trip, Camera, Review Scans).
-        - `components/`: Reusable UI components like `DatePickerField`, `VisaTypeDropdown`, and `LegalDisclaimer`.
-        - `theme/`: Material 3 theme definitions.
-    - `viewmodel/`:
-        - `ProfileViewModel.kt`: Handles profile-related state and interactions.
-        - `TripViewModel.kt`: Handles trip-related logic, compliance status, and AI scan processing.
-        - `ViewModelFactory.kt`: Manual Dependency Injection for ViewModels.
-    - `navigation/`:
-        - `NavGraph.kt`: Defines the app's navigation structure and routes.
-    - `util/`:
-        - `AiScanner.kt`: Interface with Google GenAI for stamp parsing.
-        - `OcrParser.kt`: Handles raw text extraction from images with advanced heuristics.
-        - `BackupManager.kt` & `ExportUtils.kt`: Data management utilities.
-        - `PreferencesManager.kt`: Shared preferences for simple settings.
+## 2. Stamp Scanning Pipeline (`StampScanEngine`)
 
-## Key Workflows
-1. **Adding a Profile**: Users enter their initial arrival date and visa type. The app uses `VisaType` to determine the years required for ILR.
-2. **Recording a Trip**:
-    - **Manual**: Users enter trip details via `AddTripScreen`. The screen shows a "Compliance Impact" preview.
-    - **AI Scan**: Users use the `CameraScreen` to scan a passport stamp. The `AiScanner` processes the image, identifies it as an ARRIVAL or DEPARTURE, and extracts the date and location. Multiple stamps can be reviewed in `ReviewScansScreen`.
-3. **Tracking Progress**: The `ProfileDetailScreen` lists all trips and shows the current compliance status, total days in the UK, and peak absences in any rolling 12-month period.
+`StampScanEngine.analyzeBitmap(...)` processes captured or imported stamp photos across 5 passes:
 
-## Development & Build
-- **Min SDK**: 31 (Android 12)
-- **Target SDK**: 35 (Android 15)
-- **Gradle**: Kotlin DSL
-- **Build Features**: Compose enabled, KSP for Room.
+1. **Pass 1 — Clean RGB OCR (`0°`)**: Runs ML Kit Text Recognition on the natural image first so contrast filters cannot thicken ink blots into misread digits. In `Single Stamp` mode, outer-margin blocks are filtered out when the center block already yields a date.
+2. **Pass 2 — Contrast Fallback**: Runs gentle grayscale contrast enhancement (`1.32f`) only when Pass 1 finds no dates or only suspicious dates.
+3. **Pass 3 — Rotation Fallback**: Checks `90°`, `270°`, and `180°` rotations for sideways or upside-down stamps.
+4. **Pass 4 — On-Device Gemini Nano Refinement (`AiScanner`)**: Sends a scaled bitmap (`maxDim = 1024`) plus normalized OCR text (`OcrParser.normalizeOcrDateNoise`) to ML Kit GenAI Prompt API (`temperature = 0.1f`, `topK = 1`) when available.
+5. **Pass 5 — Reconciliation (`OcrParser.reconcileScanResults`)**:
+   - Enforces single-stamp selection in `Single Stamp` mode to drop adjacent border stamps.
+   - Flags suspicious dates (future, >10 years old, or >7 days before `profileArrivalDate`) with low confidence (`0.4f`) or substitutes a matching plausible OCR date.
+   - Preserves exact plausible OCR years over drifted AI years and verified printed OCR airports over unsupported capital-city guesses.
 
-## Privacy & Legal
-The app includes a `LegalDisclaimer` component, emphasizing that all data is stored locally on the device and is for personal tracking purposes. Accuracy of AI-extracted data should always be verified by the user.
+## 3. Evidence Reconciliation (`ReconciliationService`)
+
+`ReconciliationService.reconcile(profileId, evidenceList, profileArrivalDate)` converts chronological `TripEvidence` into `Absence` records:
+
+- Deduplicates exact same-day/same-port/same-type records while keeping distinct same-day transit legs.
+- Ignores non-manual stamps strictly before `profileArrivalDate.minusDays(1)` so pre-residency passport stamps do not merge into the initial UK arrival.
+- Orders same-day events cleanly (including multi-stop overseas transit departures before arrivals).
+- Infers UK return dates from overseas departure stamps when no physical UK entry stamp is present (UK eGates / eVisas), while protecting against merging separate trips across years.
+- Filters out 0-day initial arrival / same-day non-absences unless manually entered or ongoing.
+
+## 4. Companion Year Healing (`TripRepository`)
+
+During `saveScansBatch`, `correlateAndSaveScan`, and `reprocessEvidence`, any non-manual stamp still flagged as suspicious (`isSuspiciousStampDate`) is checked against plausible companion stamps:
+
+- UK arrival/departure stamps are healed against uniquely unmatched complementary overseas stamps within 0–1 days.
+- Overseas arrival/departure stamps are healed against uniquely orphaned companion overseas trips (0–180 days, no intervening stamps or overlapping closed absences, preferring same-port matches).
+
+## 5. UKVI Eligibility Calculation (`EligibilityService`)
+
+- **Whole Days Outside UK**: `maxOf(0, ChronoUnit.DAYS.between(startDate, endDate) - 1)` — departure and return dates do not count as absences.
+- **Exact Rolling 12-Month Peak**: Merges overlapping absence ranges and evaluates calendar 12-month windows (`windowStart` to `windowStart.plusMonths(12).minusDays(1)`) across all exact boundary transition dates.
+- **Clock Reset**: A single post-arrival absence exceeding 180 whole days resets the 5-year qualifying clock to the return date of that trip.
+- **ILR Milestones**: Computes `targetIlrDate` (`effectiveArrivalDate + visaType.yearsToILR`) and `earliestApplicationDate` (`targetIlrDate - 28 days`).
+
+## 6. Exports & Backups
+
+- **CSV (`ExportUtils.buildCsvContent`)**: Exports `Start Date, End Date, Origin, Destination, Return Port, Purpose, UKVI Whole Days Outside` with RFC-4180 quoting and spreadsheet formula-injection neutralization (`=`, `+`, `-`, `@`).
+- **PDF (`ExportUtils.exportTripsToPdf`)**: Generates paginated A4 reports with width-aware column ellipsizing and `FileProvider` sharing.
+- **Backup (`BackupManager`)**: Serializes/deserializes profiles, evidence, and absences to/from JSON with atomic Room replacement.

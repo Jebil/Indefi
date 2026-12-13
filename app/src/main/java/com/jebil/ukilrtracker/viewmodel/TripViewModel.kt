@@ -158,13 +158,6 @@ class TripViewModel(
         }
     }
 
-    fun refreshReconciliation(profileId: Long) {
-        viewModelScope.launch {
-            tripRepository.forceReconcile(profileId)
-            onDataChanged()
-        }
-    }
-
     fun reprocessAllScans(
         profileId: Long,
         debugLogging: Boolean = false,

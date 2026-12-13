@@ -26,7 +26,4 @@ interface TripEvidenceDao {
 
     @Query("UPDATE trip_evidence SET imagePath = :imagePath WHERE id = :evidenceId")
     suspend fun updateEvidenceImagePath(evidenceId: Long, imagePath: String)
-
-    @Query("DELETE FROM trip_evidence WHERE profileId = :profileId")
-    suspend fun deleteEvidenceForProfile(profileId: Long)
 }

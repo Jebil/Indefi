@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -306,7 +307,7 @@ fun AddTripScreen(
                         ) {
                             Text(
                                 text = if (rawDiff < 0) stringResource(R.string.date_error_return_before_departure)
-                                else stringResource(R.string.days_outside_uk, duration),
+                                else pluralStringResource(R.plurals.days_outside_uk, duration.toInt(), duration.toInt()),
                                 style = MaterialTheme.typography.titleMedium,
                                 fontWeight = FontWeight.Bold,
                                 color = cardFg

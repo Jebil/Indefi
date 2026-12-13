@@ -677,10 +677,6 @@ class TripRepository(
         }
     }
 
-    suspend fun forceReconcile(profileId: Long) = saveMutex.withLock {
-        reconcileAll(profileId)
-    }
-
     private suspend fun reconcileAll(profileId: Long) {
         val allEvidence = evidenceDao.getEvidenceForProfile(profileId).first()
         Log.i(TAG, "DB_SYNC: Running global reconciliation on ${allEvidence.size} items.")
