@@ -32,7 +32,7 @@ All profiles, passport stamp photos, OCR parsing, and on-device Gemini Nano visu
 | Persistence | Room 2.7 (SQLite, schema v14), DataStore Preferences |
 | Camera & On-Device AI | CameraX 1.5, ML Kit Text Recognition, ML Kit GenAI Prompt API (Gemini Nano) |
 | Background & Widget | WorkManager, Jetpack Glance AppWidget |
-| Build & Testing | AGP 9.4, KSP, JUnit 4, Robolectric, MockK, Coroutines Test |
+| Build & Testing | AGP 9.5, KSP, JUnit 4, Robolectric, MockK, Coroutines Test |
 
 ## Project Structure
 
@@ -69,9 +69,9 @@ app/src/main/java/com/jebil/ukilrtracker/
 ## Getting Started
 
 ### Requirements
-- Android Studio (AGP 9.4 compatible)
+- Android Studio (AGP 9.5 compatible)
 - JDK 17+
-- Android SDK `compileSdk = 37`, `minSdk = 31` (Android 12+), `targetSdk = 35`
+- Android SDK `compileSdk = 37`, `minSdk = 31` (Android 12+), `targetSdk = 36`
 
 ### Build & Test
 
