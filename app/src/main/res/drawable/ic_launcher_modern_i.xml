@@ -1,0 +1,33 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Deep Privacy Blue Background -->
+    <path
+        android:fillColor="#0F172A"
+        android:pathData="M20,20 h68 a12,12 0 0 1 12,12 v44 a12,12 0 0 1 -12,12 h-68 a12,12 0 0 1 -12,-12 v-44 a12,12 0 0 1 12,-12 z" />
+
+    <!-- The 'I' for Indefi -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M48,40 h12 v35 h-12 z" />
+
+    <!-- The Globe Dot -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M54,25 A6,6 0 1 1 54,37 A6,6 0 1 1 54,25 Z" />
+
+    <!-- Flight Trail / Compliance Ring -->
+    <path
+        android:strokeColor="#38BDF8"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:pathData="M54,20 A40,40 0 1 1 20,54" />
+
+    <!-- Tiny Plane at end of trail -->
+    <path
+        android:fillColor="#38BDF8"
+        android:pathData="M18,54 l4,-4 l6,4 l-6,4 z" />
+</vector>
