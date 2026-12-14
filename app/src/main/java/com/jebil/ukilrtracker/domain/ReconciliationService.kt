@@ -137,7 +137,14 @@ class ReconciliationService {
 
                 val hasOverseasStay = currentAbsence != null &&
                     (currentAbsence.overseasDest != null || currentAbsence.overseasOrigin != null)
-                val isUk = isUk(
+                val isInitialUkArrivalMatch = profileArrivalDate != null &&
+                    effectiveType == ScanType.ARRIVAL &&
+                    evidence.date == profileArrivalDate &&
+                    currentAbsence != null &&
+                    currentAbsence.departureDate == null &&
+                    !currentAbsence.hasOverseasArrival &&
+                    currentAbsence.overseasOrigin != null
+                val isUk = isInitialUkArrivalMatch || isUk(
                     evidence.location,
                     isReturnFromOverseas = hasOverseasStay && effectiveType == ScanType.ARRIVAL
                 )

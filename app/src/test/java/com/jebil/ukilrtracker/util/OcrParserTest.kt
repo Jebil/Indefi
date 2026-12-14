@@ -354,4 +354,97 @@ class OcrParserTest {
         assertEquals(1, reconciled.trips.size)
         assertEquals("Kochi (COK)", reconciled.trips.first().location)
     }
+
+    @Test
+    fun `scan repairs blotted MAR ink like 2 4 HAR 2024 and reconcile preserves 2-digit OCR day over truncated AI day`() {
+        val text = "IMMIGRATION OFFICER\n* (4321) *\n2 4 HAR 2024\nEDINBURGH"
+        val ocrResult = OcrParser.scan(text)
+
+        assertEquals(listOf(LocalDate.of(2024, 3, 24)), ocrResult.dates)
+        assertEquals(LocalDate.of(2024, 3, 24), ocrResult.trips.first().date)
+
+        val aiResult = ScanResult(
+            trips = listOf(DetectedTrip(date = LocalDate.of(2024, 3, 4), location = "Edinburgh (EDI)", type = ScanType.ARRIVAL)),
+            dates = listOf(LocalDate.of(2024, 3, 4)),
+            type = ScanType.ARRIVAL
+        )
+        val reconciled = OcrParser.reconcileScanResults(
+            ocrResult = ocrResult,
+            aiResult = aiResult,
+            singleStampMode = true,
+            profileArrivalDate = LocalDate.of(2022, 3, 10),
+            today = LocalDate.of(2026, 10, 15)
+        )
+
+        assertEquals(1, reconciled.trips.size)
+        assertEquals(LocalDate.of(2024, 3, 24), reconciled.trips.first().date)
+    }
+
+    @Test
+    fun `scan classifies UK visa vignette with Nationality IND as United Kingdom ARRIVAL and drops IND`() {
+        val rawOcr = "Nationality IND\nRestricted Work No Sportsperson\nMON DROIT\n- 10 MAR 2022"
+        val ocrResult = OcrParser.scan(rawOcr)
+
+        assertEquals(1, ocrResult.trips.size)
+        assertEquals(LocalDate.of(2022, 3, 10), ocrResult.trips.first().date)
+        assertEquals("United Kingdom", ocrResult.trips.first().location)
+        assertEquals(ScanType.ARRIVAL, ocrResult.trips.first().type)
+
+        val aiResult = ScanResult(
+            trips = listOf(DetectedTrip(date = LocalDate.of(2022, 3, 10), location = "IND", type = ScanType.ARRIVAL)),
+            dates = listOf(LocalDate.of(2022, 3, 10)),
+            type = ScanType.ARRIVAL
+        )
+        val reconciled = OcrParser.reconcileScanResults(
+            ocrResult = ocrResult,
+            aiResult = aiResult,
+            singleStampMode = true,
+            profileArrivalDate = LocalDate.of(2022, 3, 10),
+            today = LocalDate.of(2026, 10, 15),
+            rawOcrText = rawOcr
+        )
+        assertEquals("United Kingdom", reconciled.trips.first().location)
+    }
+
+    @Test
+    fun `reconcileScanResults preserves India cue on obscured Indian stamp when AI wrongly outputs United Kingdom`() {
+        val rawOcr = "IMMIGRATION INDIA\nA1-10\n16 JUL 2025\nARRIVED"
+        val ocrResult = OcrParser.scan(rawOcr)
+        assertEquals("India", ocrResult.trips.first().location)
+
+        val aiResult = ScanResult(
+            trips = listOf(DetectedTrip(date = LocalDate.of(2025, 7, 16), location = "United Kingdom", type = ScanType.ARRIVAL)),
+            dates = listOf(LocalDate.of(2025, 7, 16)),
+            type = ScanType.ARRIVAL
+        )
+        val reconciled = OcrParser.reconcileScanResults(
+            ocrResult = ocrResult,
+            aiResult = aiResult,
+            singleStampMode = true,
+            profileArrivalDate = LocalDate.of(2022, 3, 10),
+            today = LocalDate.of(2026, 10, 15),
+            rawOcrText = rawOcr
+        )
+        assertEquals("India", reconciled.trips.first().location)
+    }
+
+    @Test
+    fun `reconcileScanResults rejects MRZ name text in favor of UK visa vignette cue`() {
+        val rawOcr = "Restricted Work No Sportsperson\n- 10 MAR 2022\nJANE<<<<<<<<<<<<"
+        val ocrResult = OcrParser.scan(rawOcr)
+        val aiResult = ScanResult(
+            trips = listOf(DetectedTrip(date = LocalDate.of(2022, 3, 10), location = "JANE", type = ScanType.ARRIVAL)),
+            dates = listOf(LocalDate.of(2022, 3, 10)),
+            type = ScanType.ARRIVAL
+        )
+        val reconciled = OcrParser.reconcileScanResults(
+            ocrResult = ocrResult,
+            aiResult = aiResult,
+            singleStampMode = true,
+            profileArrivalDate = LocalDate.of(2022, 3, 10),
+            today = LocalDate.of(2026, 10, 15),
+            rawOcrText = rawOcr
+        )
+        assertEquals("United Kingdom", reconciled.trips.first().location)
+    }
 }

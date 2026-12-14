@@ -558,4 +558,77 @@ class TripRepositoryTest {
             stampCokArr.delete()
         }
     }
+
+    @Test
+    fun `reprocessEvidence heals dropped day tens digit on UK arrival when matching orphaned overseas departure exists`() = runBlocking {
+        val profileId = 1L
+        val profileArrival = LocalDate.of(2022, 3, 10)
+        val stampEdi = File.createTempFile("stamp_edi_", ".jpg")
+
+        try {
+            val evArrIndia = TripEvidence(
+                id = 10L,
+                profileId = profileId,
+                date = LocalDate.of(2023, 10, 10),
+                location = "Kochi (COK)",
+                type = ScanType.ARRIVAL,
+                source = "SCAN"
+            )
+            val evBadEdi = TripEvidence(
+                id = 11L,
+                profileId = profileId,
+                date = LocalDate.of(2024, 3, 4),
+                location = "Edinburgh (EDI)",
+                type = ScanType.ARRIVAL,
+                source = "SCAN",
+                imagePath = stampEdi.absolutePath
+            )
+            val evDepIndia = TripEvidence(
+                id = 12L,
+                profileId = profileId,
+                date = LocalDate.of(2024, 3, 24),
+                location = "Kochi (COK)",
+                type = ScanType.DEPARTURE,
+                source = "SCAN"
+            )
+
+            val storedEvidence = mutableListOf(evArrIndia, evBadEdi, evDepIndia)
+            every { profileDao.getProfileById(profileId) } returns flowOf(Profile(profileId, "Test User", profileArrival))
+            every { evidenceDao.getEvidenceForProfile(profileId) } answers { flowOf(storedEvidence.toList()) }
+            coEvery { evidenceDao.updateEvidence(any()) } answers {
+                val updated = firstArg<TripEvidence>()
+                val idx = storedEvidence.indexOfFirst { it.id == updated.id }
+                if (idx >= 0) storedEvidence[idx] = updated
+            }
+
+            val summary = tripRepository.reprocessEvidence(
+                profileId = profileId,
+                analyzeImageFile = { _, _ ->
+                    ScanResult(
+                        trips = listOf(
+                            DetectedTrip(
+                                date = LocalDate.of(2024, 3, 4),
+                                location = "Edinburgh (EDI)",
+                                type = ScanType.ARRIVAL
+                            )
+                        )
+                    )
+                }
+            )
+
+            assertEquals(RescanSummary(imagesScanned = 1, updatedCount = 1, removedDuplicatesCount = 0, suspiciousCount = 0), summary)
+            coVerify {
+                absenceDao.replaceAbsences(profileId, match { absences ->
+                    absences.size == 1 &&
+                        !absences.first().isOngoing &&
+                        !absences.first().isPartial &&
+                        absences.first().departureDate == LocalDate.of(2023, 10, 10) &&
+                        absences.first().returnDate == LocalDate.of(2024, 3, 24) &&
+                        absences.first().returnPort == "Edinburgh (EDI)"
+                })
+            }
+        } finally {
+            stampEdi.delete()
+        }
+    }
 }

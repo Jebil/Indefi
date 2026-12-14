@@ -65,36 +65,40 @@ object AirportData {
         }
         if (directMatches.isNotEmpty()) return directMatches.take(10)
 
-        // 2. Split query into words and filter out common airport-related "noise" for scoring
-        val noiseWords = setOf("AIRPORT", "INTERNATIONAL", "INTL", "TERMINAL", "STATION", "PORT", "INDIA", "KINGDOM", "UNITED")
+        // 3. Split query into words and filter out common airport/country "noise" for scoring
+        val noiseWords = setOf(
+            "AIRPORT", "INTERNATIONAL", "INTL", "INT", "TERMINAL", "STATION", "PORT",
+            "INDIA", "IND", "KINGDOM", "UNITED", "IMMIGRATION", "BUREAU", "OFFICER",
+            "BORDER", "FORCE", "ARRIVED", "DEPARTED", "ARRIVAL", "DEPARTURE"
+        )
         val words = upperQuery.split(Regex("[\\s,!*.*()/-]+"))
             .filter { it.length >= 3 }
             .distinct()
-        
+
         val significantWords = words.filter { !noiseWords.contains(it) }
-        
+        if (significantWords.isEmpty()) return emptyList()
+
         return airportsList.asSequence().map { airport ->
             val airportName = airport.name.uppercase()
             val airportCity = airport.city.uppercase()
             val airportCode = airport.code
-            
+
             // Calculate score: how many significant words match?
             var score = 0
             if (airportCode == upperQuery || significantWords.contains(airportCode)) score += 1000
-            
+
             significantWords.forEach { word ->
-                if (airportCity.contains(word)) score += 50
-                if (airportName.contains(word)) score += 40
-            }
-            
-            // Bonus for city prefix match
-            if (airportCity.startsWith(upperQuery) || (significantWords.isNotEmpty() && airportCity.startsWith(significantWords.first()))) {
-                score += 20
+                if (airportCity == word || (word.length >= 4 && airportCity.contains(word))) score += 50
+                if (word.length >= 4 && airportName.contains(word)) score += 40
             }
 
-            // Still allow noise word matching but with much lower weight
-            words.filter { noiseWords.contains(it) }.forEach { word ->
-                if (airportName.contains(word)) score += 1
+            // Bonus for city prefix match (only for 4+ char queries to avoid 3-letter false positives)
+            if (upperQuery.length >= 4 && airportCity.startsWith(upperQuery)) {
+                score += 20
+            } else if (significantWords.isNotEmpty() && significantWords.first().length >= 4 &&
+                airportCity.startsWith(significantWords.first())
+            ) {
+                score += 20
             }
 
             airport to score
@@ -134,6 +138,9 @@ object AirportData {
         if (search.isNotEmpty()) {
             return getDisplayName(search.first().code)
         }
+
+        // 4. Fallback to OcrParser fuzzy airport alias matching for 1-char OCR typos (e.g., "COCHN INTERNATIONAL AIRPORT")
+        OcrParser.resolveLocationAlias(normalizedInput)?.let { return it }
 
         return input
     }

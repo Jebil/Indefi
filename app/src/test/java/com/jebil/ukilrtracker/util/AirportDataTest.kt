@@ -140,4 +140,22 @@ class AirportDataTest {
         assertTrue(matches.any { it.code == "LGW" })
         assertEquals("London (LHR)", AirportData.standardizeLocation("London"))
     }
+
+    @Test
+    fun `standardizeLocation does not map country or noise-only text to unrelated airports`() {
+        AirportData.loadAirportsFromJson(
+            """
+            [
+              {"iata_code": "IDR", "name": "Devi Ahilyabai Holkar Airport", "municipality": "Indore", "iso_country": "IN"},
+              {"iata_code": "COK", "name": "Cochin International Airport", "municipality": "Kochi", "iso_country": "IN"}
+            ]
+            """.trimIndent()
+        )
+        assertEquals("India", AirportData.standardizeLocation("India"))
+        assertEquals("IMMIGRATION INDIA", AirportData.standardizeLocation("IMMIGRATION INDIA"))
+        assertEquals("United Kingdom", AirportData.standardizeLocation("United Kingdom"))
+        assertEquals("INTERNATIONAL", AirportData.standardizeLocation("INTERNATIONAL"))
+        assertEquals("Kochi (COK)", AirportData.standardizeLocation("COCHN INTERNATIONAL AIRPORT"))
+        assertTrue(AirportData.searchAirports("IND").isEmpty())
+    }
 }

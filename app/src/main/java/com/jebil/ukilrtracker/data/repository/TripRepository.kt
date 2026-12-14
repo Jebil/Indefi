@@ -256,21 +256,90 @@ class TripRepository(
         var suspiciousCount = 0
         for (i in refreshedEvidence.indices) {
             val item = refreshedEvidence[i]
-            if (item.source == "MANUAL" || !OcrParser.isSuspiciousStampDate(item.date, effectiveArrivalDate)) {
+            if (item.source == "MANUAL") continue
+            if (OcrParser.isSuspiciousStampDate(item.date, effectiveArrivalDate)) {
+                val healedDate = healSuspiciousYear(item, refreshedEvidence, effectiveArrivalDate)
+                if (healedDate != null && healedDate != item.date) {
+                    val healedItem = item.copy(date = healedDate)
+                    evidenceDao.updateEvidence(healedItem)
+                    refreshedEvidence[i] = healedItem
+                    healedCount++
+                    Log.i(TAG, "REPROCESS: Healed suspicious stamp year ${item.date} -> $healedDate for ${item.location}")
+                } else {
+                    suspiciousCount++
+                }
+            }
+        }
+
+        // Second pass: heal UK return stamps whose mechanical date wheel dropped the leading day tens digit
+        // (e.g., "2 4 MAR 2024" read as 2024-03-04 when an orphaned overseas departure exists on 2024-03-24)
+        for (i in refreshedEvidence.indices) {
+            val item = refreshedEvidence[i]
+            if (item.source == "MANUAL" || OcrParser.isSuspiciousStampDate(item.date, effectiveArrivalDate)) {
                 continue
             }
-            val healedDate = healSuspiciousYear(item, refreshedEvidence, effectiveArrivalDate)
-            if (healedDate != null && healedDate != item.date) {
-                val healedItem = item.copy(date = healedDate)
+            val healedDayDate = healDroppedDayTensDigit(item, refreshedEvidence, effectiveArrivalDate)
+            if (healedDayDate != null && healedDayDate != item.date) {
+                val healedItem = item.copy(date = healedDayDate)
                 evidenceDao.updateEvidence(healedItem)
                 refreshedEvidence[i] = healedItem
                 healedCount++
-                Log.i(TAG, "REPROCESS: Healed suspicious stamp year ${item.date} -> $healedDate for ${item.location}")
-            } else {
-                suspiciousCount++
+                Log.i(TAG, "REPROCESS: Healed dropped day tens digit ${item.date} -> $healedDayDate for ${item.location}")
             }
         }
         return healedCount to suspiciousCount
+    }
+
+    private fun healDroppedDayTensDigit(
+        candidate: TripEvidence,
+        allEvidence: List<TripEvidence>,
+        profileArrivalDate: LocalDate?
+    ): LocalDate? {
+        if (candidate.type != ScanType.ARRIVAL || !reconService.isUk(candidate.location)) return null
+        if (candidate.date.dayOfMonth !in 1..9) return null
+
+        val plausibleOthers = allEvidence.filter { other ->
+            other.id != candidate.id && !OcrParser.isSuspiciousStampDate(other.date, profileArrivalDate)
+        }
+        val alreadyPairedWithOverseasDep = plausibleOthers.any { other ->
+            other.type == ScanType.DEPARTURE &&
+                !reconService.isUk(other.location) &&
+                !other.date.isAfter(candidate.date) &&
+                !other.date.isBefore(candidate.date.minusDays(2))
+        }
+        if (alreadyPairedWithOverseasDep) return null
+
+        val allPlausible = allEvidence.filter { !OcrParser.isSuspiciousStampDate(it.date, profileArrivalDate) }
+        val currentAbsences = reconService.reconcile(candidate.profileId, allPlausible, profileArrivalDate)
+        val orphanedDepartures = currentAbsences.filter {
+            it.isOngoing && it.departureDate != null && it.departurePort == null &&
+                it.overseasDest == null && !it.overseasOrigin.isNullOrBlank()
+        }
+
+        val matchingDates = orphanedDepartures.mapNotNull { orphan ->
+            val depDate = orphan.departureDate!!
+            val inferredDate = when {
+                depDate.year == candidate.date.year &&
+                    depDate.monthValue == candidate.date.monthValue &&
+                    depDate.dayOfMonth >= 10 &&
+                    depDate.dayOfMonth % 10 == candidate.date.dayOfMonth -> depDate
+                depDate.plusDays(1).year == candidate.date.year &&
+                    depDate.plusDays(1).monthValue == candidate.date.monthValue &&
+                    depDate.plusDays(1).dayOfMonth >= 10 &&
+                    depDate.plusDays(1).dayOfMonth % 10 == candidate.date.dayOfMonth -> depDate.plusDays(1)
+                else -> null
+            } ?: return@mapNotNull null
+
+            val alreadyHasUkArrival = plausibleOthers.any { ukArr ->
+                ukArr.type == ScanType.ARRIVAL &&
+                    reconService.isUk(ukArr.location) &&
+                    !ukArr.date.isBefore(depDate) &&
+                    !ukArr.date.isAfter(depDate.plusDays(2))
+            }
+            if (alreadyHasUkArrival) null else inferredDate
+        }.distinct()
+
+        return matchingDates.singleOrNull()
     }
 
     private fun healSuspiciousYear(

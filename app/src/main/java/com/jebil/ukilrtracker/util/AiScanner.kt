@@ -70,7 +70,7 @@ object AiScanner {
             - Two separated digits before a month name on a mechanical date wheel form a single two-digit day; never drop the leading day digit.
             - ARRIVAL: entry, arrived, admitted, leave to enter, UK "IMMIGRATION OFFICER" stamps with UK airports (Heathrow, Gatwick, Glasgow, Stansted, Luton, Manchester, Edinburgh), Schengen inward arrow, in.
             - DEPARTURE: exit, departed, exited, left, embarked, Schengen outward arrow, out.
-            - Read the exact port or airport printed on the stamp and standardize it when identifiable (e.g., "London (LHR)", "Glasgow (GLA)", "London (LGW)", "Kochi (COK)"); never guess a capital city from only a country header.
+            - Read the exact port or airport printed on the stamp and standardize it when identifiable (e.g., "London (LHR)", "Glasgow (GLA)", "London (LGW)", "Kochi (COK)"); never guess a city from only a country header. Never use the passport holder's "Nationality" field or MRZ line as the airport; if the airport name is obscured, output only the country printed on that stamp.
             - Fix OCR confusions (e.g., 0/O, 1/I, 5/S) and decipher stylized stamp dates (DD MMM YY, DD.MM.YY, DD/MM/YYYY).
             OCR: "$rawText"
         """.trimIndent()

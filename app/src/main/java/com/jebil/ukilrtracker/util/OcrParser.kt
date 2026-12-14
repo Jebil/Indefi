@@ -86,6 +86,9 @@ object OcrParser {
     private val multiSpaceRegex = Regex("\\s+")
     private val combiningMarksRegex = Regex("\\p{InCombiningDiacriticalMarks}+")
     private val canonicalIataSuffixRegex = Regex(".*\\(([A-Z]{3})\\)$")
+    private val blottedMarchBetweenDayAndYearRegex = Regex(
+        "(?i)(?<![A-Za-z0-9])([0-3OILZ](?:[ \\t.]+[0-9OILZSB])?|[0-9OILZSB]{1,2})([ \\t./-]*)([HN]AR)([ \\t./-]*)(20[0-9OILZSB]{2})\\b"
+    )
     private val splitDayBeforeMonthRegex = Regex(
         "(?i)(?<![A-Za-z0-9.])([0-3OILZ])([ \\t.]+)([0-9OILZSB])([ \\t./-]*)(JAN(?:UARY)?|FEB(?:RUARY)?|MAR(?:CH)?|APR(?:IL)?|MAY|JUNE?|JULY?|AUG(?:UST)?|SEP(?:T|TEMBER)?|OCT(?:OBER)?|NOV(?:EMBER)?|DEC(?:EMBER)?)(?![A-Za-z])"
     )
@@ -358,24 +361,42 @@ object OcrParser {
                     Log.w(TAG, "Preserved exact OCR date $singlePlausibleOcrDate over drifted AI year $tripDate")
                     trip.copy(date = singlePlausibleOcrDate, confidence = 1.0f)
                 }
+                singlePlausibleOcrDate != null &&
+                    tripDate != null &&
+                    tripDate.year == singlePlausibleOcrDate.year &&
+                    tripDate.monthValue == singlePlausibleOcrDate.monthValue &&
+                    tripDate.dayOfMonth in 1..9 &&
+                    singlePlausibleOcrDate.dayOfMonth >= 10 &&
+                    singlePlausibleOcrDate.dayOfMonth % 10 == tripDate.dayOfMonth -> {
+                    Log.w(TAG, "Preserved 2-digit OCR day $singlePlausibleOcrDate over truncated AI day $tripDate")
+                    trip.copy(date = singlePlausibleOcrDate, confidence = 1.0f)
+                }
                 else -> trip
             }
 
-            // Guard against AI guessing a country capital (e.g., Delhi for "IMMIGRATION INDIA")
-            // when single-stamp OCR explicitly matched a canonical airport on the same stamp.
+            // Guard against AI guessing a country capital, swapping countries, or reading a visa "Nationality" code
             if (singleStampMode && rawOcrText != null && aiResult != null) {
                 val aiLocation = dateResolvedTrip.location
                 val matchingOcrLocation = ocrResult.trips.firstOrNull { ocrTrip ->
                     !ocrTrip.location.isNullOrBlank() &&
-                        canonicalIataSuffixRegex.matches(ocrTrip.location) &&
+                        (canonicalIataSuffixRegex.matches(ocrTrip.location) ||
+                            ocrTrip.location == "United Kingdom" ||
+                            ocrTrip.location == "India") &&
                         (ocrTrip.date == dateResolvedTrip.date || ocrResult.trips.size == 1)
                 }?.location
 
+                val aiIsNationalityFieldNoise = !aiLocation.isNullOrBlank() &&
+                    Regex("\\bNATIONALITY\\s+${Regex.escape(aiLocation.trim())}\\b", RegexOption.IGNORE_CASE)
+                        .containsMatchIn(rawOcrText)
+                val aiIsMrzNoise = !aiLocation.isNullOrBlank() &&
+                    Regex("<<${Regex.escape(aiLocation.trim())}|${Regex.escape(aiLocation.trim())}<<", RegexOption.IGNORE_CASE)
+                        .containsMatchIn(rawOcrText)
+
                 if (matchingOcrLocation != null &&
                     !matchingOcrLocation.equals(aiLocation, ignoreCase = true) &&
-                    (aiLocation.isNullOrBlank() || !isLocationSupportedByText(aiLocation, rawOcrText))
+                    (aiLocation.isNullOrBlank() || aiIsNationalityFieldNoise || aiIsMrzNoise || !isLocationSupportedByText(aiLocation, rawOcrText))
                 ) {
-                    Log.w(TAG, "Preserved OCR airport '$matchingOcrLocation' over unsupported AI location '$aiLocation'")
+                    Log.w(TAG, "Preserved OCR location '$matchingOcrLocation' over unsupported AI location '$aiLocation'")
                     dateResolvedTrip.copy(location = matchingOcrLocation)
                 } else {
                     dateResolvedTrip
@@ -423,9 +444,18 @@ object OcrParser {
         if (!isUkPort) return false
         val upperText = text.uppercase(Locale.ENGLISH)
         return upperText.contains("IMMIGRATION OFFICER") ||
-            upperText.contains("UK BORDER") ||
+            hasUkBorderOrVisaCue(upperText)
+    }
+
+    private fun hasUkBorderOrVisaCue(upperText: String): Boolean {
+        return upperText.contains("UK BORDER") ||
             upperText.contains("BORDER FORCE") ||
-            upperText.contains("HOME OFFICE")
+            upperText.contains("HOME OFFICE") ||
+            upperText.contains("MON DROIT") ||
+            upperText.contains("RESTRICTED WORK") ||
+            upperText.contains("NO SPORTSPERSON") ||
+            upperText.contains("NO PUBLIC FUNDS") ||
+            upperText.contains("ENTRY CLEARANCE")
     }
 
     private fun splitMultiStampSegments(text: String, dateMatches: List<Pair<LocalDate, Int>>): List<String> {
@@ -498,8 +528,12 @@ object OcrParser {
 
     fun normalizeOcrDateNoise(text: String): String {
         val asciiText = stripDiacriticsPreservingLength(text)
+        // Repair blotted MAR ink like "2 1 HAR 2024" -> "2 1 MAR 2024" (only when sandwiched between day & 20xx)
+        val repairedMarch = blottedMarchBetweenDayAndYearRegex.replace(asciiText) { match ->
+            "${match.groupValues[1]}${match.groupValues[2]}MAR${match.groupValues[4]}${match.groupValues[5]}"
+        }
         // Rejoin same-line date-wheel kerning gaps like "2 1 MAR 2024" -> " 21 MAR 2024" (length-preserving)
-        val mergedSplitDay = splitDayBeforeMonthRegex.replace(asciiText) { match ->
+        val mergedSplitDay = splitDayBeforeMonthRegex.replace(repairedMarch) { match ->
             val d1Raw = match.groupValues[1]
             val gap = match.groupValues[2]
             val d2Raw = match.groupValues[3]
@@ -633,6 +667,7 @@ object OcrParser {
     private fun extractLocation(text: String): String? {
         // Normalize OCR digit/letter confusions only within tokens that already contain letters
         val baseUpper = text.uppercase(Locale.ENGLISH)
+            .replace(Regex("\\bNATIONALITY\\s+[A-Z]{3}\\b"), "NATIONALITY")
             .replace(Regex("\\bINTL\\b"), "INTERNATIONAL")
             .replace(Regex("\\bAPT\\b"), "AIRPORT")
 
@@ -690,20 +725,15 @@ object OcrParser {
             }
         }
 
-        // 2b. Single-character OCR noise fallback on long single-word aliases (e.g., GOCHIN -> COCHIN)
+        // 2b. Single-character OCR noise fallback on long single-word aliases (e.g., GOCHIN or COCHN -> COCHIN)
         if (candidates.isEmpty()) {
-            val wordMatcher = Pattern.compile("\\b[A-Z]{6,}\\b").matcher(upperText)
+            val wordMatcher = Pattern.compile("\\b[A-Z]{5,}\\b").matcher(upperText)
             while (wordMatcher.find()) {
                 val token = wordMatcher.group()
                 if (isNoise(token)) continue
                 for ((alias, codeAndFallback) in locationAliases) {
                     if (alias.contains(' ') || alias.length < 6) continue
-                    val matchesFuzzy = if (alias.length == 6) {
-                        token.length == 6 && hammingDistance(token, alias) == 1
-                    } else {
-                        isWithinEditDistanceOne(token, alias)
-                    }
-                    if (matchesFuzzy) {
+                    if (isWithinEditDistanceOne(token, alias)) {
                         val (iataCode, fallbackDisplay) = codeAndFallback
                         val resolvedDisplay = if (iataCode != "LON" && airportsByCode.containsKey(iataCode)) {
                             AirportData.getDisplayName(iataCode)
@@ -718,15 +748,12 @@ object OcrParser {
         }
 
         if (candidates.isEmpty()) {
-            // Try fallback marker logic, then generic UK Border cue
+            // Try fallback marker logic, then explicit country / UK Border / UK Visa vignette cue
             return extractLocationFromMarkers(text)
-                ?: if (upperText.contains("UK BORDER") ||
-                    upperText.contains("BORDER FORCE") ||
-                    upperText.contains("HOME OFFICE")
-                ) {
-                    "United Kingdom"
-                } else {
-                    null
+                ?: when {
+                    hasUkBorderOrVisaCue(upperText) -> "United Kingdom"
+                    upperText.contains("IMMIGRATION INDIA") || upperText.contains("BUREAU OF IMMIGRATION") -> "India"
+                    else -> null
                 }
         }
 
@@ -757,10 +784,11 @@ object OcrParser {
 
         for (line in lines) {
             val upperLine = line.uppercase(Locale.ENGLISH)
-            if (airportMarkers.any { upperLine.contains(it) }) {
-                val words = upperLine.split(Regex("\\s+"))
+            val words = upperLine.split(Regex("\\s+"))
+            val cleanedWords = words.map { it.replace(Regex("[^A-Z]"), "") }
+            if (airportMarkers.any { marker -> cleanedWords.contains(marker) }) {
                 airportMarkers.forEach { marker ->
-                    val index = words.indexOfFirst { it.contains(marker) }
+                    val index = cleanedWords.indexOfFirst { it == marker }
                     if (index > 0) {
                         for (i in (index - 1) downTo 0) {
                             val rawWord = words[i].uppercase(Locale.ENGLISH)
@@ -803,6 +831,38 @@ object OcrParser {
             "AIRPORT", "INTL", "INTERNATIONAL", "TERMINAL", "STATION", "BORDER", "JNTL"
         )).distinct()
         return noise.contains(word)
+    }
+
+    internal fun resolveLocationAlias(text: String): String? {
+        val upperText = text.uppercase(Locale.ENGLISH)
+        val airportsByCode = AirportData.getAllAirports().associateBy { it.code }
+        for ((alias, codeAndFallback) in locationAliases) {
+            if (Pattern.compile("\\b${Pattern.quote(alias)}\\b").matcher(upperText).find()) {
+                val (iataCode, fallbackDisplay) = codeAndFallback
+                return if (iataCode != "LON" && airportsByCode.containsKey(iataCode)) {
+                    AirportData.getDisplayName(iataCode)
+                } else {
+                    fallbackDisplay
+                }
+            }
+        }
+        val wordMatcher = Pattern.compile("\\b[A-Z]{5,}\\b").matcher(upperText)
+        while (wordMatcher.find()) {
+            val token = wordMatcher.group()
+            if (isNoise(token)) continue
+            for ((alias, codeAndFallback) in locationAliases) {
+                if (alias.contains(' ') || alias.length < 6) continue
+                if (isWithinEditDistanceOne(token, alias)) {
+                    val (iataCode, fallbackDisplay) = codeAndFallback
+                    return if (iataCode != "LON" && airportsByCode.containsKey(iataCode)) {
+                        AirportData.getDisplayName(iataCode)
+                    } else {
+                        fallbackDisplay
+                    }
+                }
+            }
+        }
+        return null
     }
 
     private fun hammingDistance(a: String, b: String): Int {
